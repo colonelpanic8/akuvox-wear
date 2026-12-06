@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
                 ) {
                     Button(
                         enabled = idle,
-                        onClick = { requestUnlock(armPin = false) },
+                        onClick = { requestUnlock(armPin = true) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -66,11 +66,11 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
                     }
                     FilledTonalButton(
                         enabled = idle,
-                        onClick = { requestUnlock(armPin = true) },
+                        onClick = { requestUnlock(armPin = false) },
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     ) {
                         Text(
-                            text = "Unlock + pin",
+                            text = "No pin",
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                             style = MaterialTheme.typography.titleMedium,
@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     private fun handleIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_REQUEST_UNLOCK, false) != true) return
         intent.removeExtra(EXTRA_REQUEST_UNLOCK)
-        requestUnlock(armPin = intent.getBooleanExtra(EXTRA_ARM_PIN, false))
+        requestUnlock(armPin = intent.getBooleanExtra(EXTRA_ARM_PIN, true))
     }
 
     @Suppress("DEPRECATION")

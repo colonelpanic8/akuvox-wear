@@ -59,10 +59,10 @@
         </service>
 
         <service
-            android:name=".UnlockWithPinComplicationService"
+            android:name=".UnlockNoPinComplicationService"
             android:exported="true"
             android:icon="@drawable/ic_unlock"
-            android:label="@string/complication_pin_name"
+            android:label="@string/complication_no_pin_name"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />

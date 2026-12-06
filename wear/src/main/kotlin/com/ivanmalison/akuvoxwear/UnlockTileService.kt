@@ -34,7 +34,7 @@ class UnlockTileService : Material3TileService() {
             titleSlot = { text("SmartPlus".layoutString) },
             mainSlot = {
                 textButton(
-                    onClick = openAndUnlock(armPin = false),
+                    onClick = openAndUnlock(armPin = true),
                     labelContent = { text("Unlock".layoutString) },
                     width = expand(),
                     height = expand(),
@@ -42,9 +42,9 @@ class UnlockTileService : Material3TileService() {
             },
             bottomSlot = {
                 textEdgeButton(
-                    onClick = openAndUnlock(armPin = true),
+                    onClick = openAndUnlock(armPin = false),
                     colors = filledTonalButtonColors(),
-                    labelContent = { text("+ Pin".layoutString) },
+                    labelContent = { text("No pin".layoutString) },
                 )
             },
         )

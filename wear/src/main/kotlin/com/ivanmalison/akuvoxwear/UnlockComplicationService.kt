@@ -16,9 +16,9 @@ import androidx.wear.watchface.complications.data.SmallImageType
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 
-class UnlockComplicationService : UnlockComplication(armPin = false)
+class UnlockComplicationService : UnlockComplication(armPin = true)
 
-class UnlockWithPinComplicationService : UnlockComplication(armPin = true)
+class UnlockNoPinComplicationService : UnlockComplication(armPin = false)
 
 abstract class UnlockComplication(private val armPin: Boolean) : SuspendingComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
@@ -29,12 +29,12 @@ abstract class UnlockComplication(private val armPin: Boolean) : SuspendingCompl
 
     private fun unlockComplication(type: ComplicationType, tapAction: PendingIntent?): ComplicationData? {
         val label = PlainComplicationText
-            .Builder(getString(if (armPin) R.string.unlock_pin_label else R.string.unlock_label))
+            .Builder(getString(if (armPin) R.string.unlock_label else R.string.unlock_no_pin_label))
             .build()
         val title = PlainComplicationText.Builder(getString(R.string.unlock_title)).build()
         val description = PlainComplicationText
             .Builder(
-                getString(if (armPin) R.string.complication_pin_description else R.string.complication_description),
+                getString(if (armPin) R.string.complication_description else R.string.complication_no_pin_description),
             )
             .build()
         val monochromaticImage = MonochromaticImage
