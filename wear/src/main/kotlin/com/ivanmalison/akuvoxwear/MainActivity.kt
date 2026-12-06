@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.ivanmalison.akuvoxwear.protocol.WireProtocol
+import com.ivanmalison.akuvoxwear.protocol.WireProtocol.PinChoice
 import com.ivanmalison.akuvoxwear.protocol.WireProtocol.PinOutcome
 import com.ivanmalison.akuvoxwear.protocol.WireProtocol.UnlockRequest
 import kotlinx.coroutines.Job
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
                 ) {
                     Button(
                         enabled = idle,
-                        onClick = { requestUnlock(armPin = true) },
+                        onClick = { requestUnlock(PinChoice.DEFAULT) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -64,17 +66,24 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    FilledTonalButton(
-                        enabled = idle,
-                        onClick = { requestUnlock(armPin = false) },
+                    Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = "No pin",
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
+                        for ((pin, label) in listOf(PinChoice.PIN to "+ Pin", PinChoice.NO_PIN to "No pin")) {
+                            FilledTonalButton(
+                                enabled = idle,
+                                onClick = { requestUnlock(pin) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = label,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
                     }
                     Text(
                         text = state.message,
@@ -118,10 +127,10 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
         }
     }
 
-    private fun requestUnlock(armPin: Boolean) {
+    private fun requestUnlock(pin: PinChoice) {
         if (state is UnlockState.Sending) return
         state = UnlockState.Sending
-        Log.i(TAG, "Starting unlock request, pin=$armPin")
+        Log.i(TAG, "Starting unlock request, pin=$pin")
         val requestId = WireProtocol.newRequestId()
         pendingRequestId = requestId
         lifecycleScope.launch {
@@ -142,7 +151,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
                     .sendMessage(
                         node.id,
                         WireProtocol.UNLOCK_REQUEST_PATH,
-                        WireProtocol.encodeRequest(UnlockRequest(requestId, armPin)),
+                        WireProtocol.encodeRequest(UnlockRequest(requestId, pin)),
                     )
                     .await()
             }.onFailure { Log.e(TAG, "Unable to send request to phone", it) }.isSuccess
@@ -168,7 +177,8 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     private fun handleIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_REQUEST_UNLOCK, false) != true) return
         intent.removeExtra(EXTRA_REQUEST_UNLOCK)
-        requestUnlock(armPin = intent.getBooleanExtra(EXTRA_ARM_PIN, true))
+        val wire = intent.getStringExtra(EXTRA_PIN)
+        requestUnlock(PinChoice.entries.firstOrNull { it.wire == wire } ?: PinChoice.DEFAULT)
     }
 
     @Suppress("DEPRECATION")
@@ -198,6 +208,6 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     companion object {
         private const val TAG = "SmartPlusWear"
         const val EXTRA_REQUEST_UNLOCK = "com.ivanmalison.akuvoxwear.REQUEST_UNLOCK"
-        const val EXTRA_ARM_PIN = "com.ivanmalison.akuvoxwear.ARM_PIN"
+        const val EXTRA_PIN = "com.ivanmalison.akuvoxwear.PIN"
     }
 }

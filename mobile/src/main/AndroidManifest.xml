@@ -20,5 +20,11 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name=".UnlockSettingsActivity"
+            android:exported="false"
+            android:label="Unlock settings"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault" />
     </application>
 </manifest>

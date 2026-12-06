@@ -131,7 +131,7 @@ components_fragment="$(<"$project_dir/repack/components-manifest.xml")"
 COMPONENTS_FRAGMENT="$components_fragment" perl -0pi -e \
   's#</application>#$ENV{COMPONENTS_FRAGMENT}\n    </application>#' "$manifest"
 
-# Long-pressing the launcher icon offers the phone-side Unlock (with pin) and Unlock, no pin.
+# Long-pressing the launcher icon offers the phone-side unlocks and their settings.
 mkdir -p "$decoded_base/res/xml"
 cp "$project_dir/repack/shortcuts.xml" "$decoded_base/res/xml/akuvox_wear_shortcuts.xml"
 perl -0pi -e \
@@ -154,7 +154,7 @@ if [[ -f "$strings_xml" ]]; then
     "$strings_xml"
 fi
 perl -0pi -e \
-  's#</resources>#    <string name="akuvox_wear_unlock">Unlock door</string>\n    <string name="akuvox_wear_unlock_no_pin">Unlock, no pin</string>\n</resources>#' \
+  's#</resources>#    <string name="akuvox_wear_unlock">Unlock door</string>\n    <string name="akuvox_wear_unlock_pin">Unlock + pin</string>\n    <string name="akuvox_wear_unlock_no_pin">Unlock, no pin</string>\n    <string name="akuvox_wear_settings">Unlock settings</string>\n</resources>#' \
   "$strings_xml"
 
 while IFS= read -r smali_file; do

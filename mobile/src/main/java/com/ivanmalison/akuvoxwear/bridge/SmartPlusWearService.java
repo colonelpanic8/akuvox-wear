@@ -28,18 +28,16 @@ public final class SmartPlusWearService extends WearableListenerService {
             sendResult(sourceNodeId, requestId, false, DoorUnlocker.PIN_NOT_REQUESTED, "Invalid watch request");
             return;
         }
-        boolean armPin = Boolean.parseBoolean(parts[1]);
-
-        Log.i(TAG, "Received unlock request from watch" + (armPin ? " with pin" : ""));
+        Log.i(TAG, "Received unlock request from watch");
         DoorUnlocker.unlock(
                 this,
-                armPin,
+                parts[1],
                 (success, pin, message) -> sendResult(sourceNodeId, requestId, success, pin, message)
         );
     }
 
     private static boolean isValidRequest(String[] parts) {
-        if (parts.length != 2 || !("true".equals(parts[1]) || "false".equals(parts[1]))) {
+        if (parts.length != 2 || !UnlockSettings.isPinChoice(parts[1])) {
             return false;
         }
         try {

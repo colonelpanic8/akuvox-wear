@@ -9,9 +9,16 @@ object WireProtocol {
 
     data class UnlockRequest(
         val requestId: String,
-        /** Ask the phone to pin a reminder once the door has opened. */
-        val armPin: Boolean,
+        /** Whether the phone pins a reminder once the door has opened. */
+        val pin: PinChoice,
     )
+
+    enum class PinChoice(val wire: String) {
+        /** Follow the phone's pin-by-default setting. */
+        DEFAULT("default"),
+        PIN("true"),
+        NO_PIN("false"),
+    }
 
     enum class PinOutcome(val wire: String) {
         NOT_REQUESTED("none"),
@@ -30,7 +37,7 @@ object WireProtocol {
 
     fun encodeRequest(request: UnlockRequest): ByteArray {
         requireValidRequestId(request.requestId)
-        return listOf(request.requestId, request.armPin.toString())
+        return listOf(request.requestId, request.pin.wire)
             .joinToString(SEPARATOR.toString())
             .toByteArray(StandardCharsets.UTF_8)
     }
@@ -39,7 +46,8 @@ object WireProtocol {
         val parts = payload.toString(StandardCharsets.UTF_8).split(SEPARATOR)
         require(parts.size == 2) { "Malformed unlock request" }
         requireValidRequestId(parts[0])
-        return UnlockRequest(parts[0], decodeBoolean(parts[1]))
+        val pin = requireNotNull(PinChoice.entries.firstOrNull { it.wire == parts[1] }) { "Malformed pin choice" }
+        return UnlockRequest(parts[0], pin)
     }
 
     fun encodeResult(result: UnlockResult): ByteArray {
