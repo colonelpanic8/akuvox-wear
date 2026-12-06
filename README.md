@@ -85,32 +85,32 @@ The proprietary APK and generated decompilation are local build inputs and are d
 
 ### Reminder pin
 
-An unlock can also ask [Mova](https://github.com/colonelpanic8/mova) to pin a
-reminder once SmartPlus confirms the door opened. By default the pin is titled
-"Bring scooter in", first alerts after 10 minutes, and then alerts every 10
-minutes until it is marked Done in Mova. Unlocking with the pin again restarts
-that pin instead of adding a second one.
+An unlock can also pin a persistent reminder notification directly in SmartPlus
+Wear once the door opens, with no dependency on Mova or another app. By default
+the reminder is titled "Bring scooter in", first alerts after 10 minutes, and
+then alerts every 10 minutes until you tap **Done** (or snooze it for 5 or 30
+minutes). Unlocking with the pin again restarts the reminder instead of adding a
+second one, and active reminders survive swipes and phone reboots.
 
 Every entry point offers three choices:
 
-- **Unlock** follows the phone's "Pin a Mova reminder by default" setting (on
-  unless you turn it off). This is the watch app's and the tile's big button,
-  the **SmartPlus Unlock** complication, and the phone's **Unlock door**
-  shortcut.
+- **Unlock** follows the phone's "Pin a reminder by default" setting (on unless
+  you turn it off). This is the watch app's and the tile's big button, the
+  **SmartPlus Unlock** complication, and the phone's **Unlock door** shortcut.
 - **+ Pin** always pins: the watch app and tile button, the **SmartPlus Unlock
   + Pin** complication, and the **Unlock + pin** shortcut.
 - **No pin** never pins: the watch app and tile button, the **SmartPlus Unlock
   (no pin)** complication, and the **Unlock, no pin** shortcut.
 
 The default, the reminder title, and the alert interval are set on the phone
-under the **Unlock settings** launcher shortcut, which also includes a **Test
-reminder** button to verify Mova pinning without opening the door.
+under the **Unlock settings** launcher shortcut, which also includes **Test
+reminder** and **Mark done** buttons to verify reminders without opening the
+door.
 
-This needs Mova 7.9.0 or later on the phone, with its notifications allowed.
-Mova only asks for that permission when a pin is armed from its own screen, so
-grant it in Android Settings if Mova has never shown a pin. The door still
-opens without a pin, and the watch then reports "Door opened, reminder not set"
-(or "turn on Mova notifications") with the failure vibration.
+SmartPlus Wear needs its own notifications allowed for the reminder to appear.
+If notifications or either reminder channel are off, the door still opens and
+the watch reports "Door opened; turn on SmartPlus Wear notifications" with the
+failure vibration.
 
 ### Phone shortcuts
 
@@ -147,8 +147,8 @@ Wear button, tile, or complication tap
        (phone launcher shortcuts start here, through an injected activity)
     -> first compatible favorite, or the sole available relay
     -> SmartPlus's existing authenticated open-door request
-    -> if the pin choice or the phone's default says so, a `call()` to Mova's
-       content provider
+    -> if the pin choice or the phone's default says so, SmartPlus Wear pins a
+       local ongoing reminder notification and schedules its escalation alarm
     -> result returned to the watch
 ```
 

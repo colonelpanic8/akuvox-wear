@@ -10,11 +10,12 @@ door. The watch does not need its own Wi-Fi or cellular connection.
 Add the SmartPlus Unlock tile to the Wear OS carousel, or the SmartPlus Unlock
 complication to a watch face slot, for one-tap access without opening the app.
 
-Unlock can also ask the Mova app on the phone to pin a "Bring scooter in"
-reminder, which alerts every 10 minutes until it is marked Done. Plain Unlock
-follows a pin-by-default setting on the phone, and + Pin and No pin buttons
-override it. Long-press the phone app's launcher icon for unlock shortcuts and
-Unlock settings, where the default, reminder title, and interval are set.
+Unlock can also pin a built-in "Bring scooter in" reminder notification right
+inside SmartPlus Wear, alerting every 10 minutes until you tap Done (or snooze
+for 5 or 30 minutes). Plain Unlock follows a pin-by-default setting on the
+phone, and + Pin and No pin buttons override it. Long-press the phone app's
+launcher icon for unlock shortcuts and Unlock settings, where the default,
+reminder title, and interval are set.
 
 The rebuilt phone app also drops SmartPlus's portrait lock and window-size
 limits, so it fills the screen on foldables and tablets instead of running

@@ -48,8 +48,8 @@ public final class SmartPlusWearService extends WearableListenerService {
                     finished.countDown();
                 }
         );
-        // Keep the WearableListenerService binding alive until SmartPlus, Mova, and the
-        // watch reply finish so Android does not freeze the process in the background.
+        // Keep the WearableListenerService binding alive until SmartPlus, the reminder,
+        // and the watch reply finish so Android does not freeze the process in the background.
         if (Looper.myLooper() != Looper.getMainLooper()) {
             try {
                 if (!finished.await(DoorUnlocker.MAX_OPERATION_MS, TimeUnit.MILLISECONDS)) {

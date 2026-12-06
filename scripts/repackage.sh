@@ -142,18 +142,13 @@ if [[ "$(grep -c 'android.app.shortcuts' "$manifest")" -ne 1 ]]; then
   exit 1
 fi
 
-# Android hides other apps' providers from a package that does not declare them.
-# Merge into SmartPlus's existing <queries> block when present to avoid duplicate elements.
-queries_entries="$(<"$project_dir/repack/queries-manifest.xml")"
-if grep -q '</queries>' "$manifest"; then
-  QUERIES_ENTRIES="$queries_entries" perl -0pi -e \
-    's#([ \t]*</queries>)#$ENV{QUERIES_ENTRIES}\n$1#' "$manifest"
-else
-  QUERIES_BLOCK="$(printf '    <queries>\n%s\n    </queries>' "$queries_entries")" \
-    perl -0pi -e 's#[ \t]*<application#$ENV{QUERIES_BLOCK}\n$&#' "$manifest"
+# Exact alarm permission lets built-in door reminders escalate on time even in Doze mode.
+if ! grep -q 'android.permission.USE_EXACT_ALARM' "$manifest"; then
+  perl -0pi -e \
+    's#[ \t]*<application#    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n$&#' "$manifest"
 fi
-if [[ "$(grep -c '<queries>' "$manifest")" -ne 1 ]] || ! grep -q 'com.colonelpanic.mova.provider' "$manifest"; then
-  echo "could not inject Mova visibility into a single <queries> block" >&2
+if ! grep -q 'android.permission.USE_EXACT_ALARM' "$manifest"; then
+  echo "could not inject USE_EXACT_ALARM permission" >&2
   exit 1
 fi
 
