@@ -1,2 +1,0 @@
-        <package android:name="com.colonelpanic.mova" />
-        <provider android:authorities="com.colonelpanic.mova.provider" />

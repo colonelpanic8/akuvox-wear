@@ -2,103 +2,63 @@ package com.ivanmalison.akuvoxwear.bridge;
 
 import org.junit.Test;
 
-import java.util.concurrent.atomic.AtomicInteger;
-
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class DoorUnlockerTest {
     @Test
-    public void executeWithRetrySucceedsWithoutRetrying() {
-        AtomicInteger calls = new AtomicInteger();
-        DoorUnlocker.PinResult result = DoorUnlocker.executeWithRetry(2, 0, () -> {
-            calls.incrementAndGet();
-            return new DoorUnlocker.PinResult(true, null);
-        });
+    public void createArmedStateSetsInitialScheduleAndSanitizesInputs() {
+        long now = 1_700_000_000_000L;
+        ReminderPinManager.ReminderState state = ReminderPinManager.createArmedState("  Bring scooter in  ", 10, now);
 
-        assertTrue(result.armed());
-        assertNull(result.reasonCode());
-        assertEquals(1, calls.get());
+        assertEquals("Bring scooter in", state.title());
+        assertEquals(now, state.createdAt());
+        assertEquals(now + 10 * 60_000L, state.escalateAt());
+        assertFalse(state.escalated());
+        assertEquals(10, state.nagMinutes());
+
+        ReminderPinManager.ReminderState fallback = ReminderPinManager.createArmedState("   ", 0, now);
+        assertEquals(UnlockSettings.DEFAULT_PIN_TITLE, fallback.title());
+        assertEquals(UnlockSettings.DEFAULT_PIN_INTERVAL_MINUTES, fallback.nagMinutes());
+        assertEquals(now + UnlockSettings.DEFAULT_PIN_INTERVAL_MINUTES * 60_000L, fallback.escalateAt());
     }
 
     @Test
-    public void executeWithRetryRetriesTransientNullThenSucceeds() {
-        AtomicInteger calls = new AtomicInteger();
-        DoorUnlocker.PinResult result = DoorUnlocker.executeWithRetry(2, 0, () -> {
-            if (calls.incrementAndGet() == 1) {
-                return null;
-            }
-            return new DoorUnlocker.PinResult(true, null);
-        });
+    public void escalateAndSnoozeUpdateScheduleAndEscalatedFlag() {
+        long created = 1_700_000_000_000L;
+        ReminderPinManager.ReminderState armed = ReminderPinManager.createArmedState("Lock bike", 10, created);
 
-        assertTrue(result.armed());
-        assertEquals(2, calls.get());
+        long escalatedAt = created + 10 * 60_000L;
+        ReminderPinManager.ReminderState escalated = ReminderPinManager.escalateState(armed, escalatedAt);
+        assertTrue(escalated.escalated());
+        assertEquals(created, escalated.createdAt());
+        assertEquals(escalatedAt + 10 * 60_000L, escalated.escalateAt());
+        assertEquals(10, escalated.nagMinutes());
+
+        long snoozedAt = escalatedAt + 60_000L;
+        ReminderPinManager.ReminderState snoozed = ReminderPinManager.snoozeState(escalated, 5, snoozedAt);
+        assertFalse(snoozed.escalated());
+        assertEquals(created, snoozed.createdAt());
+        assertEquals(snoozedAt + 5 * 60_000L, snoozed.escalateAt());
+        assertEquals(10, snoozed.nagMinutes());
     }
 
     @Test
-    public void executeWithRetryRetriesTransientExceptionThenSucceeds() {
-        AtomicInteger calls = new AtomicInteger();
-        DoorUnlocker.PinResult result = DoorUnlocker.executeWithRetry(2, 0, () -> {
-            if (calls.incrementAndGet() == 1) {
-                throw new IllegalStateException("cold-start provider died");
-            }
-            return new DoorUnlocker.PinResult(true, null);
-        });
-
-        assertTrue(result.armed());
-        assertEquals(2, calls.get());
-    }
-
-    @Test
-    public void executeWithRetryDoesNotRetryDeterministicRefusal() {
-        AtomicInteger calls = new AtomicInteger();
-        DoorUnlocker.PinResult result = DoorUnlocker.executeWithRetry(2, 0, () -> {
-            calls.incrementAndGet();
-            return new DoorUnlocker.PinResult(false, DoorUnlocker.REASON_NOTIFICATIONS_DISABLED);
-        });
-
-        assertFalse(result.armed());
-        assertEquals(DoorUnlocker.REASON_NOTIFICATIONS_DISABLED, result.reasonCode());
-        assertEquals(1, calls.get());
-    }
-
-    @Test
-    public void executeWithRetryReturnsFailureAfterExhaustingAttempts() {
-        AtomicInteger calls = new AtomicInteger();
-        DoorUnlocker.PinResult result = DoorUnlocker.executeWithRetry(2, 0, () -> {
-            calls.incrementAndGet();
-            return null;
-        });
-
-        assertFalse(result.armed());
-        assertNull(result.reasonCode());
-        assertEquals(2, calls.get());
-    }
-
-    @Test
-    public void pinMessagesDistinguishKnownFailureReasons() {
-        assertEquals("Door opened, reminder set",
-                DoorUnlocker.pinMessage(new DoorUnlocker.PinResult(true, null)));
-        assertEquals("Door opened; turn on Mova notifications",
-                DoorUnlocker.pinMessage(new DoorUnlocker.PinResult(false, DoorUnlocker.REASON_NOTIFICATIONS_DISABLED)));
-        assertEquals("Door opened; Mova not available",
-                DoorUnlocker.pinMessage(new DoorUnlocker.PinResult(false, DoorUnlocker.REASON_MOVA_UNAVAILABLE)));
-        assertEquals("Door opened; check reminder settings",
-                DoorUnlocker.pinMessage(new DoorUnlocker.PinResult(false, DoorUnlocker.REASON_INVALID_ARGUMENTS)));
-        assertEquals("Door opened, reminder not set",
-                DoorUnlocker.pinMessage(new DoorUnlocker.PinResult(false, null)));
-    }
-
-    @Test
-    public void testPinMessagesDistinguishKnownFailureReasons() {
-        assertEquals("Reminder set in Mova",
-                DoorUnlocker.testPinMessage(new DoorUnlocker.PinResult(true, null)));
-        assertEquals("Turn on Mova notifications and pin channels",
-                DoorUnlocker.testPinMessage(new DoorUnlocker.PinResult(false, DoorUnlocker.REASON_NOTIFICATIONS_DISABLED)));
-        assertEquals("Mova is not installed or not reachable",
-                DoorUnlocker.testPinMessage(new DoorUnlocker.PinResult(false, DoorUnlocker.REASON_MOVA_UNAVAILABLE)));
+    public void pinMessagesDistinguishArmedAndDisabledNotifications() {
+        assertEquals(
+                "Door opened, reminder set",
+                DoorUnlocker.pinMessage(new ReminderPinManager.ArmResult(true, null))
+        );
+        assertEquals(
+                "Door opened; turn on SmartPlus Wear notifications",
+                DoorUnlocker.pinMessage(new ReminderPinManager.ArmResult(
+                        false, ReminderPinManager.REASON_NOTIFICATIONS_DISABLED))
+        );
+        assertEquals(
+                "Door opened, reminder not set",
+                DoorUnlocker.pinMessage(new ReminderPinManager.ArmResult(false, null))
+        );
     }
 
     @Test

@@ -1,0 +1,5 @@
+Reminder pinning is now built directly into SmartPlus Wear, removing the Mova dependency completely.
+
+- Pinning runs in-process as soon as the door opens with zero cross-app IPC or cold-start delays.
+- Ongoing notification with Done, +5 min, and +30 min actions, escalating on exact alarms every N minutes and surviving swipes and reboots.
+- Unlock settings adds Test reminder, Mark done, and a Notification settings shortcut when notifications are off.

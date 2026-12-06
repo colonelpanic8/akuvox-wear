@@ -3,11 +3,11 @@
     <string name="tile_name">SmartPlus Unlock</string>
     <string name="tile_description">Unlock your favorite SmartPlus door from the tile carousel</string>
     <string name="complication_name">SmartPlus Unlock</string>
-    <string name="complication_description">Unlock your favorite SmartPlus door, pinning a Mova reminder if the phone is set to</string>
+    <string name="complication_description">Unlock your favorite SmartPlus door, pinning a reminder if the phone is set to</string>
     <string name="complication_pin_name">SmartPlus Unlock + Pin</string>
-    <string name="complication_pin_description">Unlock your favorite SmartPlus door and pin a reminder in Mova</string>
+    <string name="complication_pin_description">Unlock your favorite SmartPlus door and pin a reminder</string>
     <string name="complication_no_pin_name">SmartPlus Unlock (no pin)</string>
-    <string name="complication_no_pin_description">Unlock your favorite SmartPlus door without a Mova reminder</string>
+    <string name="complication_no_pin_description">Unlock your favorite SmartPlus door without a reminder</string>
     <string name="unlock_label">Unlock</string>
     <string name="unlock_pin_label">+ Pin</string>
     <string name="unlock_no_pin_label">No pin</string>

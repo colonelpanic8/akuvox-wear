@@ -1,11 +1,14 @@
 package com.ivanmalison.akuvoxwear.bridge;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
+import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
@@ -24,7 +27,8 @@ public final class UnlockSettingsActivity extends Activity {
     private Switch pinByDefault;
     private EditText pinTitle;
     private EditText pinInterval;
-    private Button testPinButton;
+    private Button clearButton;
+    private Button notificationSettingsButton;
     private TextView statusText;
 
     @Override
@@ -44,7 +48,7 @@ public final class UnlockSettingsActivity extends Activity {
 
         pinByDefault = new Switch(this);
         pinByDefault.setId(ID_PIN_BY_DEFAULT);
-        pinByDefault.setText("Pin a Mova reminder by default");
+        pinByDefault.setText("Pin a reminder by default");
         pinByDefault.setChecked(settings.pinByDefault());
         pinByDefault.setPadding(0, dp(16), 0, dp(4));
         layout.addView(pinByDefault);
@@ -77,20 +81,31 @@ public final class UnlockSettingsActivity extends Activity {
         save.setOnClickListener(view -> save());
         actions.addView(save);
 
-        testPinButton = new Button(this);
+        Button testPinButton = new Button(this);
         testPinButton.setText("Test reminder");
         testPinButton.setOnClickListener(view -> testPin());
-        LinearLayout.LayoutParams testParams = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams buttonMargin = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        testParams.leftMargin = dp(12);
-        actions.addView(testPinButton, testParams);
+        buttonMargin.leftMargin = dp(12);
+        actions.addView(testPinButton, buttonMargin);
+
+        clearButton = new Button(this);
+        clearButton.setText("Mark done");
+        clearButton.setOnClickListener(view -> clearPin());
+        actions.addView(clearButton, buttonMargin);
         layout.addView(actions, actionsParams);
 
-        statusText = note(DoorUnlocker.isMovaAvailable(this)
-                ? "Mova is reachable. Test reminder pins without opening the door."
-                : "Mova reminder provider is not reachable. Install or update Mova 7.9.0+.");
+        statusText = note("");
         statusText.setPadding(0, dp(12), 0, 0);
         layout.addView(statusText);
+
+        notificationSettingsButton = new Button(this);
+        notificationSettingsButton.setText("Notification settings");
+        notificationSettingsButton.setOnClickListener(view -> openNotificationSettings());
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        settingsParams.topMargin = dp(8);
+        layout.addView(notificationSettingsButton, settingsParams);
 
         ScrollView scroll = new ScrollView(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -105,6 +120,27 @@ public final class UnlockSettingsActivity extends Activity {
         }
         scroll.addView(layout);
         setContentView(scroll);
+        refreshStatus();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshStatus();
+    }
+
+    private void refreshStatus() {
+        boolean notificationsReady = ReminderPinManager.canPostNotifications(this);
+        ReminderPinManager.ReminderState active = ReminderPinManager.activeReminder(this);
+        clearButton.setVisibility(active != null ? View.VISIBLE : View.GONE);
+        notificationSettingsButton.setVisibility(notificationsReady ? View.GONE : View.VISIBLE);
+        if (!notificationsReady) {
+            statusText.setText("Enable SmartPlus Wear notifications and both reminder channels so reminders can alert.");
+        } else if (active != null) {
+            statusText.setText("Active reminder: \"" + active.title() + "\".");
+        } else {
+            statusText.setText("Reminders are handled directly by SmartPlus Wear. Test reminder pins without opening the door.");
+        }
     }
 
     private UnlockSettings readValidatedSettings() {
@@ -143,13 +179,24 @@ public final class UnlockSettingsActivity extends Activity {
         if (current == null) {
             return;
         }
-        testPinButton.setEnabled(false);
-        statusText.setText("Asking Mova to pin…");
-        DoorUnlocker.testPin(this, current, (success, pin, message) -> runOnUiThread(() -> {
-            testPinButton.setEnabled(true);
-            statusText.setText(message);
-            Toast.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show();
-        }));
+        ReminderPinManager.ArmResult result = ReminderPinManager.arm(this, current);
+        String message = result.armed()
+                ? "Reminder pinned"
+                : "Turn on SmartPlus Wear notifications";
+        Toast.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show();
+        refreshStatus();
+    }
+
+    private void clearPin() {
+        ReminderPinManager.complete(this);
+        Toast.makeText(getApplicationContext(), "Reminder cleared", Toast.LENGTH_SHORT).show();
+        refreshStatus();
+    }
+
+    private void openNotificationSettings() {
+        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        startActivity(intent);
     }
 
     private TextView label(String text) {
