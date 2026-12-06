@@ -8,7 +8,7 @@ import android.widget.Toast;
 
 /** Invisible target of the launcher shortcuts; it stays open only until SmartPlus answers. */
 public final class PhoneUnlockActivity extends Activity {
-    static final String ACTION_UNLOCK_WITH_PIN = "com.ivanmalison.akuvoxwear.action.UNLOCK_WITH_PIN";
+    static final String ACTION_UNLOCK_NO_PIN = "com.ivanmalison.akuvoxwear.action.UNLOCK_NO_PIN";
 
     private static final String TAG = "SmartPlusWear";
 
@@ -21,7 +21,7 @@ public final class PhoneUnlockActivity extends Activity {
             finish();
             return;
         }
-        boolean armPin = ACTION_UNLOCK_WITH_PIN.equals(getIntent().getAction());
+        boolean armPin = !ACTION_UNLOCK_NO_PIN.equals(getIntent().getAction());
         Log.i(TAG, "Received unlock request from phone" + (armPin ? " with pin" : ""));
         Toast.makeText(this, armPin ? "Unlocking with reminder…" : "Unlocking…", Toast.LENGTH_SHORT).show();
         DoorUnlocker.unlock(this, armPin, (success, pin, message) -> runOnUiThread(() -> {

@@ -80,12 +80,11 @@ The proprietary APK and generated decompilation are local build inputs and are d
    monochromatic image, and small image slot types, and tapping it opens the
    companion activity and sends the request.
 
-### Unlock + pin
+### Reminder pin
 
-The watch app, the tile, a second complication named **SmartPlus Unlock +
-Pin**, and the phone's launcher shortcuts offer an unlock that also sets a
-reminder. Once SmartPlus confirms the
-door opened, the phone asks [Mova](https://github.com/colonelpanic8/mova) to arm
+Every unlock also sets a reminder by default: the watch app's Unlock button,
+the tile's Unlock button, the **SmartPlus Unlock** complication, and the
+phone's **Unlock door** shortcut. Once SmartPlus confirms the door opened, the phone asks [Mova](https://github.com/colonelpanic8/mova) to arm
 a pin titled "Bring scooter in". The pin first alerts after 10 minutes and then
 every 10 minutes until it is marked Done in Mova. Unlocking with the pin again
 restarts that pin instead of adding a second one.
@@ -97,10 +96,14 @@ opens without a pin, and the watch then reports "Door opened, reminder not set"
 (or "turn on Mova notifications") with the failure vibration. The title and
 interval are constants in `DoorUnlocker`.
 
+To unlock without the reminder, use the watch app's or the tile's **No pin**
+button, the **SmartPlus Unlock (no pin)** complication, or the phone's
+**Unlock, no pin** shortcut.
+
 ### Phone shortcuts
 
-Long-press the SmartPlus Wear launcher icon for **Unlock door** and **Unlock +
-pin**, or drag either one to the home screen. They run the same unlock as the
+Long-press the SmartPlus Wear launcher icon for **Unlock door** (with the
+reminder pin) and **Unlock, no pin**, or drag either one to the home screen. They run the same unlock as the
 watch and report the result in a toast.
 
 The original Play Store SmartPlus app and the clone can coexist because they have different package IDs. Their sessions and local settings are independent.
@@ -131,7 +134,7 @@ Wear button, tile, or complication tap
        (phone launcher shortcuts start here, through an injected activity)
     -> first compatible favorite, or the sole available relay
     -> SmartPlus's existing authenticated open-door request
-    -> for Unlock + pin, a `call()` to Mova's content provider
+    -> unless "no pin" was chosen, a `call()` to Mova's content provider
     -> result returned to the watch
 ```
 
