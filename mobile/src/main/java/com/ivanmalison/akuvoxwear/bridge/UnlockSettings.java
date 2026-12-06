@@ -24,10 +24,14 @@ record UnlockSettings(boolean pinByDefault, String pinTitle, int pinIntervalMinu
 
     static UnlockSettings load(Context context) {
         SharedPreferences preferences = preferences(context);
+        String rawTitle = preferences.getString(KEY_PIN_TITLE, DEFAULT_PIN_TITLE);
+        String title = rawTitle == null || rawTitle.trim().isEmpty() ? DEFAULT_PIN_TITLE : rawTitle.trim();
+        int rawMinutes = preferences.getInt(KEY_PIN_INTERVAL_MINUTES, DEFAULT_PIN_INTERVAL_MINUTES);
+        int minutes = rawMinutes < 1 ? DEFAULT_PIN_INTERVAL_MINUTES : rawMinutes;
         return new UnlockSettings(
                 preferences.getBoolean(KEY_PIN_BY_DEFAULT, true),
-                preferences.getString(KEY_PIN_TITLE, DEFAULT_PIN_TITLE),
-                preferences.getInt(KEY_PIN_INTERVAL_MINUTES, DEFAULT_PIN_INTERVAL_MINUTES)
+                title,
+                minutes
         );
     }
 

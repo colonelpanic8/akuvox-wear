@@ -22,7 +22,7 @@ public final class PhoneUnlockActivity extends Activity {
             finish();
             return;
         }
-        String action = getIntent().getAction();
+        String action = getIntent() != null ? getIntent().getAction() : null;
         String pinChoice = ACTION_UNLOCK_WITH_PIN.equals(action) ? UnlockSettings.PIN_CHOICE_PIN
                 : ACTION_UNLOCK_NO_PIN.equals(action) ? UnlockSettings.PIN_CHOICE_NO_PIN
                 : UnlockSettings.PIN_CHOICE_DEFAULT;

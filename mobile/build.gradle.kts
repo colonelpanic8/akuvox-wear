@@ -33,4 +33,5 @@ dependencies {
     compileOnly(libs.play.services.base.compat)
     compileOnly(libs.play.services.basement.compat)
     compileOnly(libs.play.services.tasks.compat)
+    testImplementation(libs.junit)
 }

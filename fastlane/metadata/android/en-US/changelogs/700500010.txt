@@ -1,0 +1,6 @@
+Make Mova reminder pinning more reliable and verifiable without opening the door.
+
+- Keep the phone Wear listener bound while unlocking, pinning, and replying, give Mova its own cold-start timeout, and retry transient provider failures once.
+- Merge Mova package visibility into SmartPlus's existing manifest <queries> block.
+- Add a Test reminder button and Mova status note to Unlock settings.
+- Keep the watch reply listener active across wrist-down transitions and refresh the tile on updates.
