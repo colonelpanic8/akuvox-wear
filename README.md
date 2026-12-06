@@ -103,7 +103,8 @@ Every entry point offers three choices:
   (no pin)** complication, and the **Unlock, no pin** shortcut.
 
 The default, the reminder title, and the alert interval are set on the phone
-under the **Unlock settings** launcher shortcut.
+under the **Unlock settings** launcher shortcut, which also includes a **Test
+reminder** button to verify Mova pinning without opening the door.
 
 This needs Mova 7.9.0 or later on the phone, with its notifications allowed.
 Mova only asks for that permission when a pin is armed from its own screen, so

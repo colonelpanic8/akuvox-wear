@@ -1,11 +1,13 @@
 package com.ivanmalison.akuvoxwear.bridge;
 
+import android.content.ContentProviderClient;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.RemoteException;
 import android.util.Log;
 
 import java.lang.reflect.Field;
@@ -24,11 +26,20 @@ final class DoorUnlocker {
     static final String PIN_ARMED = "armed";
     static final String PIN_FAILED = "failed";
 
-    private static final String TAG = "SmartPlusWear";
-    private static final long UNLOCK_TIMEOUT_MS = 12_000;
-    private static final long WAKE_LOCK_TIMEOUT_MS = UNLOCK_TIMEOUT_MS + 3_000;
+    static final String REASON_NOTIFICATIONS_DISABLED = "notifications_disabled";
+    static final String REASON_MOVA_UNAVAILABLE = "mova_unavailable";
+    static final String REASON_INVALID_ARGUMENTS = "invalid_arguments";
 
-    private static final Uri MOVA_PROVIDER = Uri.parse("content://com.colonelpanic.mova.provider");
+    static final String MOVA_AUTHORITY = "com.colonelpanic.mova.provider";
+    static final long UNLOCK_TIMEOUT_MS = 12_000;
+    static final long PIN_TIMEOUT_MS = 8_000;
+    static final long MAX_OPERATION_MS = UNLOCK_TIMEOUT_MS + PIN_TIMEOUT_MS + 3_000;
+
+    private static final String TAG = "SmartPlusWear";
+    private static final long PIN_RETRY_DELAY_MS = 500;
+    private static final int PIN_MAX_ATTEMPTS = 2;
+
+    private static final String MOVA_PROVIDER_URI = "content://" + MOVA_AUTHORITY;
     private static final String PIN_KEY = "akuvox-wear-unlock";
 
     interface Callback {
@@ -40,9 +51,14 @@ final class DoorUnlocker {
         void complete(boolean success, String message);
     }
 
+    interface PinAttempt {
+        /** Runs one attempt against Mova; returns null on a transient failure worth retrying. */
+        PinResult attempt() throws Exception;
+    }
+
     private record FavoriteRelay(String deviceId, String accountSip, String relayType, int relayId) {}
 
-    private record PinResult(boolean armed, String reasonCode) {}
+    record PinResult(boolean armed, String reasonCode) {}
 
     private final Context context;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -51,9 +67,25 @@ final class DoorUnlocker {
         this.context = context.getApplicationContext();
     }
 
+    static boolean isMovaAvailable(Context context) {
+        try {
+            return context.getApplicationContext()
+                    .getPackageManager()
+                    .resolveContentProvider(MOVA_AUTHORITY, 0) != null;
+        } catch (RuntimeException exception) {
+            Log.w(TAG, "Unable to query Mova availability", exception);
+            return false;
+        }
+    }
+
     /** @param pinChoice one of the {@code UnlockSettings.PIN_CHOICE_*} values. */
     static void unlock(Context context, String pinChoice, Callback callback) {
         new DoorUnlocker(context).start(pinChoice, callback);
+    }
+
+    /** Tests Mova pinning with {@code settings} without opening any door. */
+    static void testPin(Context context, UnlockSettings settings, Callback callback) {
+        new DoorUnlocker(context).startPinTest(settings, callback);
     }
 
     private void start(String pinChoice, Callback callback) {
@@ -61,30 +93,57 @@ final class DoorUnlocker {
         boolean armPin = settings.armPin(pinChoice);
         Log.i(TAG, "Unlocking, pin choice " + pinChoice + (armPin ? ", will pin" : ", no pin"));
         AtomicBoolean completed = new AtomicBoolean(false);
-        PowerManager.WakeLock wakeLock = acquireWakeLock();
+        AtomicBoolean unlockDone = new AtomicBoolean(false);
+        Object timeoutLock = new Object();
+        Runnable[] activeTimeout = new Runnable[1];
+        PowerManager.WakeLock wakeLock = acquireWakeLock(MAX_OPERATION_MS);
+
         Callback once = (success, pin, message) -> {
             if (!completed.compareAndSet(false, true)) {
                 return;
+            }
+            synchronized (timeoutLock) {
+                if (activeTimeout[0] != null) {
+                    mainHandler.removeCallbacks(activeTimeout[0]);
+                    activeTimeout[0] = null;
+                }
             }
             Log.i(TAG, "Unlock finished: " + (success ? "success" : "failure") + ", pin " + pin);
             try {
                 callback.onResult(success, pin, message);
             } finally {
-                if (wakeLock != null && wakeLock.isHeld()) {
-                    wakeLock.release();
-                }
+                releaseWakeLock(wakeLock);
             }
         };
-        mainHandler.postDelayed(
-                () -> once.onResult(false, PIN_NOT_REQUESTED, "SmartPlus timed out"),
-                UNLOCK_TIMEOUT_MS
-        );
+
+        Runnable unlockTimeout = () -> once.onResult(false, PIN_NOT_REQUESTED, "SmartPlus timed out");
+        synchronized (timeoutLock) {
+            activeTimeout[0] = unlockTimeout;
+            mainHandler.postDelayed(unlockTimeout, UNLOCK_TIMEOUT_MS);
+        }
+
         mainHandler.post(() -> {
             try {
                 requestFavoriteDoorUnlock((success, message) -> {
+                    if (!unlockDone.compareAndSet(false, true)) {
+                        return;
+                    }
                     if (!success || !armPin) {
                         once.onResult(success, PIN_NOT_REQUESTED, message);
                         return;
+                    }
+                    // Give Mova its own timeout budget so a slow SmartPlus response never
+                    // starves a cold start or misreports an opened door as a SmartPlus timeout.
+                    synchronized (timeoutLock) {
+                        if (completed.get()) {
+                            return;
+                        }
+                        if (activeTimeout[0] != null) {
+                            mainHandler.removeCallbacks(activeTimeout[0]);
+                        }
+                        Runnable pinTimeout = () -> once.onResult(true, PIN_FAILED, "Door opened; Mova timed out");
+                        activeTimeout[0] = pinTimeout;
+                        mainHandler.postDelayed(pinTimeout, PIN_TIMEOUT_MS);
                     }
                     // Mova may need a cold start, so stay off the main thread.
                     new Thread(() -> {
@@ -99,14 +158,73 @@ final class DoorUnlocker {
         });
     }
 
-    private static String pinMessage(PinResult pin) {
+    private void startPinTest(UnlockSettings settings, Callback callback) {
+        Log.i(TAG, "Testing Mova pin: " + settings.pinTitle() + " (" + settings.pinIntervalMinutes() + "m)");
+        AtomicBoolean completed = new AtomicBoolean(false);
+        Object timeoutLock = new Object();
+        Runnable[] activeTimeout = new Runnable[1];
+        PowerManager.WakeLock wakeLock = acquireWakeLock(PIN_TIMEOUT_MS + 2_000);
+
+        Callback once = (success, pin, message) -> {
+            if (!completed.compareAndSet(false, true)) {
+                return;
+            }
+            synchronized (timeoutLock) {
+                if (activeTimeout[0] != null) {
+                    mainHandler.removeCallbacks(activeTimeout[0]);
+                    activeTimeout[0] = null;
+                }
+            }
+            Log.i(TAG, "Pin test finished: " + (success ? "success" : "failure") + ", pin " + pin);
+            try {
+                callback.onResult(success, pin, message);
+            } finally {
+                releaseWakeLock(wakeLock);
+            }
+        };
+
+        Runnable pinTimeout = () -> once.onResult(false, PIN_FAILED, "Mova timed out");
+        synchronized (timeoutLock) {
+            activeTimeout[0] = pinTimeout;
+            mainHandler.postDelayed(pinTimeout, PIN_TIMEOUT_MS);
+        }
+
+        new Thread(() -> {
+            PinResult pin = armMovaPin(settings);
+            once.onResult(pin.armed(), pin.armed() ? PIN_ARMED : PIN_FAILED, testPinMessage(pin));
+        }, TAG + "PinTest").start();
+    }
+
+    static String pinMessage(PinResult pin) {
         if (pin.armed()) {
             return "Door opened, reminder set";
         }
-        if ("notifications_disabled".equals(pin.reasonCode())) {
+        if (REASON_NOTIFICATIONS_DISABLED.equals(pin.reasonCode())) {
             return "Door opened; turn on Mova notifications";
         }
+        if (REASON_MOVA_UNAVAILABLE.equals(pin.reasonCode())) {
+            return "Door opened; Mova not available";
+        }
+        if (REASON_INVALID_ARGUMENTS.equals(pin.reasonCode())) {
+            return "Door opened; check reminder settings";
+        }
         return "Door opened, reminder not set";
+    }
+
+    static String testPinMessage(PinResult pin) {
+        if (pin.armed()) {
+            return "Reminder set in Mova";
+        }
+        if (REASON_NOTIFICATIONS_DISABLED.equals(pin.reasonCode())) {
+            return "Turn on Mova notifications and pin channels";
+        }
+        if (REASON_MOVA_UNAVAILABLE.equals(pin.reasonCode())) {
+            return "Mova is not installed or not reachable";
+        }
+        if (REASON_INVALID_ARGUMENTS.equals(pin.reasonCode())) {
+            return "Mova rejected the reminder settings";
+        }
+        return "Mova did not set the reminder";
     }
 
     private PinResult armMovaPin(UnlockSettings settings) {
@@ -115,21 +233,64 @@ final class DoorUnlocker {
         extras.putInt("escalate_minutes", settings.pinIntervalMinutes());
         extras.putInt("nag_minutes", settings.pinIntervalMinutes());
         extras.putString("key", PIN_KEY);
-        try {
-            Bundle result = context.getContentResolver().call(MOVA_PROVIDER, "arm_pin", null, extras);
-            if (result != null && "completed".equals(result.getString("status"))) {
+        return executeWithRetry(PIN_MAX_ATTEMPTS, PIN_RETRY_DELAY_MS, () -> callMovaProvider(settings, extras));
+    }
+
+    private PinResult callMovaProvider(UnlockSettings settings, Bundle extras) throws RemoteException {
+        try (ContentProviderClient client = context.getContentResolver()
+                .acquireUnstableContentProviderClient(Uri.parse(MOVA_PROVIDER_URI))) {
+            if (client == null) {
+                Log.w(TAG, "Mova content provider is not available");
+                return new PinResult(false, REASON_MOVA_UNAVAILABLE);
+            }
+            Bundle result = client.call("arm_pin", null, extras);
+            if (result == null) {
+                Log.w(TAG, "Mova returned no result from arm_pin");
+                return null;
+            }
+            String status = result.getString("status");
+            if ("completed".equals(status)) {
+                Log.i(TAG, "Mova pin armed: " + settings.pinTitle());
                 return new PinResult(true, null);
             }
-            Log.w(TAG, "Mova did not arm the pin: "
-                    + (result == null ? "no result" : result.getString("message")));
-            return new PinResult(false, result == null ? null : result.getString("reason_code"));
-        } catch (RuntimeException exception) {
-            Log.e(TAG, "Unable to ask Mova for a pin", exception);
-            return new PinResult(false, null);
+            String reasonCode = result.getString("reason_code");
+            String message = result.getString("message");
+            Log.w(TAG, "Mova did not arm the pin (status=" + status + ", reason=" + reasonCode + "): " + message);
+            return new PinResult(false, reasonCode);
         }
     }
 
-    private PowerManager.WakeLock acquireWakeLock() {
+    static PinResult executeWithRetry(int maxAttempts, long retryDelayMs, PinAttempt attempt) {
+        for (int i = 1; i <= maxAttempts; i++) {
+            try {
+                PinResult result = attempt.attempt();
+                if (result != null) {
+                    return result;
+                }
+            } catch (Exception exception) {
+                logWarning("Unable to ask Mova for a pin (attempt " + i + "/" + maxAttempts + ")", exception);
+            }
+            if (i < maxAttempts && retryDelayMs > 0) {
+                try {
+                    Thread.sleep(retryDelayMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return new PinResult(false, null);
+                }
+            }
+        }
+        return new PinResult(false, null);
+    }
+
+    private static void logWarning(String message, Throwable throwable) {
+        try {
+            Log.w(TAG, message, throwable);
+        } catch (RuntimeException ignored) {
+            // android.util.Log throws in pure JVM unit tests.
+        }
+    }
+
+    private PowerManager.WakeLock acquireWakeLock(long timeoutMs) {
         try {
             PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
             PowerManager.WakeLock wakeLock = powerManager.newWakeLock(
@@ -137,11 +298,17 @@ final class DoorUnlocker {
                     TAG + ":unlock"
             );
             wakeLock.setReferenceCounted(false);
-            wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
+            wakeLock.acquire(timeoutMs);
             return wakeLock;
         } catch (RuntimeException exception) {
             Log.w(TAG, "Unable to hold phone awake for unlock", exception);
             return null;
+        }
+    }
+
+    private static void releaseWakeLock(PowerManager.WakeLock wakeLock) {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            wakeLock.release();
         }
     }
 

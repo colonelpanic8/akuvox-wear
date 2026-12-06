@@ -27,6 +27,8 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import androidx.wear.tiles.TileService
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
@@ -43,9 +45,14 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     private var state by mutableStateOf<UnlockState>(UnlockState.Idle)
     private var pendingRequestId: String? = null
     private var timeoutJob: Job? = null
+    private var listenerRegistration: Task<Void>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Register in onCreate/onDestroy so lowering the wrist mid-unlock does not drop
+        // the phone's reply while SmartPlus or a Mova cold start is still finishing.
+        listenerRegistration = Wearable.getMessageClient(this).addListener(this)
+        runCatching { TileService.getUpdater(this).requestUpdate(UnlockTileService::class.java) }
         setContent {
             MaterialTheme {
                 val idle = state !is UnlockState.Sending
@@ -103,14 +110,9 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
         handleIntent(intent)
     }
 
-    override fun onStart() {
-        super.onStart()
-        Wearable.getMessageClient(this).addListener(this)
-    }
-
-    override fun onStop() {
+    override fun onDestroy() {
         Wearable.getMessageClient(this).removeListener(this)
-        super.onStop()
+        super.onDestroy()
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
@@ -146,6 +148,8 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
                 return@launch
             }
             Log.i(TAG, "Sending request to phone; connected nodes=${nodes.size}, nearby=${node.isNearby}")
+            runCatching { listenerRegistration?.await() }
+                .onFailure { Log.w(TAG, "Message listener registration did not confirm before send", it) }
             val sent = runCatching {
                 Wearable.getMessageClient(this@MainActivity)
                     .sendMessage(
@@ -163,7 +167,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
             }
             timeoutJob?.cancel()
             timeoutJob = launch {
-                delay(15_000)
+                delay(RESULT_TIMEOUT_MS)
                 if (pendingRequestId == requestId) {
                     Log.w(TAG, "Timed out waiting for phone result")
                     pendingRequestId = null
@@ -178,7 +182,12 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
         if (intent?.getBooleanExtra(EXTRA_REQUEST_UNLOCK, false) != true) return
         intent.removeExtra(EXTRA_REQUEST_UNLOCK)
         val wire = intent.getStringExtra(EXTRA_PIN)
-        requestUnlock(PinChoice.entries.firstOrNull { it.wire == wire } ?: PinChoice.DEFAULT)
+        val pinChoice = when {
+            wire != null -> PinChoice.entries.firstOrNull { it.wire == wire } ?: PinChoice.DEFAULT
+            intent.getBooleanExtra(LEGACY_EXTRA_ARM_PIN, false) -> PinChoice.PIN
+            else -> PinChoice.DEFAULT
+        }
+        requestUnlock(pinChoice)
     }
 
     @Suppress("DEPRECATION")
@@ -207,7 +216,9 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
 
     companion object {
         private const val TAG = "SmartPlusWear"
+        private const val RESULT_TIMEOUT_MS = 22_000L
         const val EXTRA_REQUEST_UNLOCK = "com.ivanmalison.akuvoxwear.REQUEST_UNLOCK"
         const val EXTRA_PIN = "com.ivanmalison.akuvoxwear.PIN"
+        private const val LEGACY_EXTRA_ARM_PIN = "com.ivanmalison.akuvoxwear.ARM_PIN"
     }
 }

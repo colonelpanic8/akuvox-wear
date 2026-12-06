@@ -143,9 +143,19 @@ if [[ "$(grep -c 'android.app.shortcuts' "$manifest")" -ne 1 ]]; then
 fi
 
 # Android hides other apps' providers from a package that does not declare them.
-queries_fragment="$(<"$project_dir/repack/queries-manifest.xml")"
-QUERIES_FRAGMENT="$queries_fragment" perl -0pi -e \
-  's#[ \t]*<application#$ENV{QUERIES_FRAGMENT}\n$&#' "$manifest"
+# Merge into SmartPlus's existing <queries> block when present to avoid duplicate elements.
+queries_entries="$(<"$project_dir/repack/queries-manifest.xml")"
+if grep -q '</queries>' "$manifest"; then
+  QUERIES_ENTRIES="$queries_entries" perl -0pi -e \
+    's#([ \t]*</queries>)#$ENV{QUERIES_ENTRIES}\n$1#' "$manifest"
+else
+  QUERIES_BLOCK="$(printf '    <queries>\n%s\n    </queries>' "$queries_entries")" \
+    perl -0pi -e 's#[ \t]*<application#$ENV{QUERIES_BLOCK}\n$&#' "$manifest"
+fi
+if [[ "$(grep -c '<queries>' "$manifest")" -ne 1 ]] || ! grep -q 'com.colonelpanic.mova.provider' "$manifest"; then
+  echo "could not inject Mova visibility into a single <queries> block" >&2
+  exit 1
+fi
 
 strings_xml="$decoded_base/res/values/strings.xml"
 if [[ -f "$strings_xml" ]]; then
