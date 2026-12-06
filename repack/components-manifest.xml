@@ -15,3 +15,9 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name="com.ivanmalison.akuvoxwear.bridge.UnlockSettingsActivity"
+            android:exported="false"
+            android:label="Unlock settings"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault" />

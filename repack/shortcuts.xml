@@ -11,11 +11,29 @@
     </shortcut>
     <shortcut
         android:icon="@mipmap/ic_launcher"
+        android:shortcutId="akuvox_wear_unlock_pin"
+        android:shortcutShortLabel="@string/akuvox_wear_unlock_pin">
+        <intent
+            android:action="com.ivanmalison.akuvoxwear.action.UNLOCK_WITH_PIN"
+            android:targetClass="com.ivanmalison.akuvoxwear.bridge.PhoneUnlockActivity"
+            android:targetPackage="com.ivanmalison.akuvoxwear" />
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/ic_launcher"
         android:shortcutId="akuvox_wear_unlock_no_pin"
         android:shortcutShortLabel="@string/akuvox_wear_unlock_no_pin">
         <intent
             android:action="com.ivanmalison.akuvoxwear.action.UNLOCK_NO_PIN"
             android:targetClass="com.ivanmalison.akuvoxwear.bridge.PhoneUnlockActivity"
+            android:targetPackage="com.ivanmalison.akuvoxwear" />
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="akuvox_wear_settings"
+        android:shortcutShortLabel="@string/akuvox_wear_settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.ivanmalison.akuvoxwear.bridge.UnlockSettingsActivity"
             android:targetPackage="com.ivanmalison.akuvoxwear" />
     </shortcut>
 </shortcuts>

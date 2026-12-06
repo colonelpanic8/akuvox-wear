@@ -15,12 +15,15 @@ import androidx.wear.watchface.complications.data.SmallImageComplicationData
 import androidx.wear.watchface.complications.data.SmallImageType
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
+import com.ivanmalison.akuvoxwear.protocol.WireProtocol.PinChoice
 
-class UnlockComplicationService : UnlockComplication(armPin = true)
+class UnlockComplicationService : UnlockComplication(PinChoice.DEFAULT)
 
-class UnlockNoPinComplicationService : UnlockComplication(armPin = false)
+class UnlockWithPinComplicationService : UnlockComplication(PinChoice.PIN)
 
-abstract class UnlockComplication(private val armPin: Boolean) : SuspendingComplicationDataSourceService() {
+class UnlockNoPinComplicationService : UnlockComplication(PinChoice.NO_PIN)
+
+abstract class UnlockComplication(private val pin: PinChoice) : SuspendingComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
         unlockComplication(type, tapAction = null)
 
@@ -28,15 +31,14 @@ abstract class UnlockComplication(private val armPin: Boolean) : SuspendingCompl
         unlockComplication(request.complicationType, unlockTapAction())
 
     private fun unlockComplication(type: ComplicationType, tapAction: PendingIntent?): ComplicationData? {
-        val label = PlainComplicationText
-            .Builder(getString(if (armPin) R.string.unlock_label else R.string.unlock_no_pin_label))
-            .build()
+        val (labelRes, descriptionRes) = when (pin) {
+            PinChoice.DEFAULT -> R.string.unlock_label to R.string.complication_description
+            PinChoice.PIN -> R.string.unlock_pin_label to R.string.complication_pin_description
+            PinChoice.NO_PIN -> R.string.unlock_no_pin_label to R.string.complication_no_pin_description
+        }
+        val label = PlainComplicationText.Builder(getString(labelRes)).build()
         val title = PlainComplicationText.Builder(getString(R.string.unlock_title)).build()
-        val description = PlainComplicationText
-            .Builder(
-                getString(if (armPin) R.string.complication_description else R.string.complication_no_pin_description),
-            )
-            .build()
+        val description = PlainComplicationText.Builder(getString(descriptionRes)).build()
         val monochromaticImage = MonochromaticImage
             .Builder(Icon.createWithResource(this, R.drawable.ic_unlock))
             .build()
@@ -77,11 +79,11 @@ abstract class UnlockComplication(private val armPin: Boolean) : SuspendingCompl
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(MainActivity.EXTRA_REQUEST_UNLOCK, true)
-            .putExtra(MainActivity.EXTRA_ARM_PIN, armPin)
+            .putExtra(MainActivity.EXTRA_PIN, pin.wire)
         return PendingIntent.getActivity(
             this,
             // Extras do not distinguish PendingIntents, so each variant needs its own code.
-            if (armPin) 1 else 0,
+            pin.ordinal,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

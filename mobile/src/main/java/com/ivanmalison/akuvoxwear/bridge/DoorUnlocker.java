@@ -29,9 +29,7 @@ final class DoorUnlocker {
     private static final long WAKE_LOCK_TIMEOUT_MS = UNLOCK_TIMEOUT_MS + 3_000;
 
     private static final Uri MOVA_PROVIDER = Uri.parse("content://com.colonelpanic.mova.provider");
-    private static final String PIN_TITLE = "Bring scooter in";
     private static final String PIN_KEY = "akuvox-wear-unlock";
-    private static final int PIN_NAG_MINUTES = 10;
 
     interface Callback {
         /** Called exactly once, on any thread. */
@@ -53,11 +51,15 @@ final class DoorUnlocker {
         this.context = context.getApplicationContext();
     }
 
-    static void unlock(Context context, boolean armPin, Callback callback) {
-        new DoorUnlocker(context).start(armPin, callback);
+    /** @param pinChoice one of the {@code UnlockSettings.PIN_CHOICE_*} values. */
+    static void unlock(Context context, String pinChoice, Callback callback) {
+        new DoorUnlocker(context).start(pinChoice, callback);
     }
 
-    private void start(boolean armPin, Callback callback) {
+    private void start(String pinChoice, Callback callback) {
+        UnlockSettings settings = UnlockSettings.load(context);
+        boolean armPin = settings.armPin(pinChoice);
+        Log.i(TAG, "Unlocking, pin choice " + pinChoice + (armPin ? ", will pin" : ", no pin"));
         AtomicBoolean completed = new AtomicBoolean(false);
         PowerManager.WakeLock wakeLock = acquireWakeLock();
         Callback once = (success, pin, message) -> {
@@ -86,7 +88,7 @@ final class DoorUnlocker {
                     }
                     // Mova may need a cold start, so stay off the main thread.
                     new Thread(() -> {
-                        PinResult pin = armMovaPin();
+                        PinResult pin = armMovaPin(settings);
                         once.onResult(true, pin.armed() ? PIN_ARMED : PIN_FAILED, pinMessage(pin));
                     }, TAG + "Pin").start();
                 });
@@ -107,11 +109,11 @@ final class DoorUnlocker {
         return "Door opened, reminder not set";
     }
 
-    private PinResult armMovaPin() {
+    private PinResult armMovaPin(UnlockSettings settings) {
         Bundle extras = new Bundle();
-        extras.putString("title", PIN_TITLE);
-        extras.putInt("escalate_minutes", PIN_NAG_MINUTES);
-        extras.putInt("nag_minutes", PIN_NAG_MINUTES);
+        extras.putString("title", settings.pinTitle());
+        extras.putInt("escalate_minutes", settings.pinIntervalMinutes());
+        extras.putInt("nag_minutes", settings.pinIntervalMinutes());
         extras.putString("key", PIN_KEY);
         try {
             Bundle result = context.getContentResolver().call(MOVA_PROVIDER, "arm_pin", null, extras);

@@ -1,5 +1,6 @@
 package com.ivanmalison.akuvoxwear.protocol
 
+import com.ivanmalison.akuvoxwear.protocol.WireProtocol.PinChoice
 import com.ivanmalison.akuvoxwear.protocol.WireProtocol.PinOutcome
 import com.ivanmalison.akuvoxwear.protocol.WireProtocol.UnlockRequest
 import com.ivanmalison.akuvoxwear.protocol.WireProtocol.UnlockResult
@@ -9,9 +10,9 @@ import org.junit.Test
 
 class WireProtocolTest {
     @Test
-    fun requestRoundTripsWithAndWithoutPin() {
-        for (armPin in listOf(false, true)) {
-            val request = UnlockRequest(WireProtocol.newRequestId(), armPin)
+    fun requestRoundTripsEveryPinChoice() {
+        for (pin in PinChoice.entries) {
+            val request = UnlockRequest(WireProtocol.newRequestId(), pin)
 
             assertEquals(request, WireProtocol.decodeRequest(WireProtocol.encodeRequest(request)))
         }
@@ -21,10 +22,12 @@ class WireProtocolTest {
     fun requestMatchesTheLayoutThePhoneBridgeParses() {
         val requestId = "123e4567-e89b-12d3-a456-426614174000"
 
-        assertEquals(
-            "$requestId\u0000true",
-            WireProtocol.encodeRequest(UnlockRequest(requestId, armPin = true)).toString(Charsets.UTF_8),
-        )
+        for ((pin, wire) in listOf(PinChoice.DEFAULT to "default", PinChoice.PIN to "true", PinChoice.NO_PIN to "false")) {
+            assertEquals(
+                "$requestId\u0000$wire",
+                WireProtocol.encodeRequest(UnlockRequest(requestId, pin)).toString(Charsets.UTF_8),
+            )
+        }
     }
 
     @Test
@@ -56,6 +59,9 @@ class WireProtocolTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             WireProtocol.decodeRequest(WireProtocol.newRequestId().toByteArray())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            WireProtocol.decodeRequest("${WireProtocol.newRequestId()}\u0000maybe".toByteArray())
         }
     }
 }

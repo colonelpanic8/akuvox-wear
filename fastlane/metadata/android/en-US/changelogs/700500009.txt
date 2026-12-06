@@ -1,6 +1,7 @@
-Unlocking now pins the Mova "Bring scooter in" reminder by default.
+Unlock now pins the Mova reminder by default, and a phone setting controls it.
 
-The watch app's Unlock button, the tile, the SmartPlus Unlock complication,
-and the phone's Unlock door shortcut all set the reminder. To skip it, use the
-No pin button on the watch app or tile, the SmartPlus Unlock (no pin)
-complication, or the phone's Unlock, no pin shortcut.
+Open Unlock settings from the phone app's launcher shortcuts to choose whether
+plain Unlock pins, and to set the reminder title and alert interval. The watch
+app and tile gain + Pin and No pin buttons, there are matching complications,
+and the phone has Unlock + pin and Unlock, no pin shortcuts, all of which
+ignore the default. The watch and phone apps must both be updated together.
