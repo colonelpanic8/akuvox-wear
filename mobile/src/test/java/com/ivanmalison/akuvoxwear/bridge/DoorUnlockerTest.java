@@ -45,19 +45,22 @@ public class DoorUnlockerTest {
     }
 
     @Test
-    public void pinMessagesDistinguishArmedAndDisabledNotifications() {
-        assertEquals(
-                "Door opened, reminder set",
-                DoorUnlocker.pinMessage(new ReminderPinManager.ArmResult(true, null))
-        );
+    public void resultMessagesReportDoorAndReminderIndependently() {
+        ReminderPinManager.ArmResult armed = new ReminderPinManager.ArmResult(true, null);
+        ReminderPinManager.ArmResult disabled = new ReminderPinManager.ArmResult(
+                false, ReminderPinManager.REASON_NOTIFICATIONS_DISABLED);
+        ReminderPinManager.ArmResult failed = new ReminderPinManager.ArmResult(false, null);
+
+        assertEquals("Door opened", DoorUnlocker.resultMessage(true, "Door opened", null));
+        assertEquals("Door opened, reminder set", DoorUnlocker.resultMessage(true, "Door opened", armed));
         assertEquals(
                 "Door opened; turn on SmartPlus Wear notifications",
-                DoorUnlocker.pinMessage(new ReminderPinManager.ArmResult(
-                        false, ReminderPinManager.REASON_NOTIFICATIONS_DISABLED))
+                DoorUnlocker.resultMessage(true, "Door opened", disabled)
         );
+        assertEquals("Door opened, reminder not set", DoorUnlocker.resultMessage(true, "Door opened", failed));
         assertEquals(
-                "Door opened, reminder not set",
-                DoorUnlocker.pinMessage(new ReminderPinManager.ArmResult(false, null))
+                "SmartPlus timed out; reminder set",
+                DoorUnlocker.resultMessage(false, "SmartPlus timed out", armed)
         );
     }
 

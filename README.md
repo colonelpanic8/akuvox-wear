@@ -86,11 +86,14 @@ The proprietary APK and generated decompilation are local build inputs and are d
 ### Reminder pin
 
 An unlock can also pin a persistent reminder notification directly in SmartPlus
-Wear once the door opens, with no dependency on Mova or another app. By default
-the reminder is titled "Bring scooter in", first alerts after 10 minutes, and
-then alerts every 10 minutes until you tap **Done** (or snooze it for 5 or 30
-minutes). Unlocking with the pin again restarts the reminder instead of adding a
-second one, and active reminders survive swipes and phone reboots.
+Wear, with no dependency on Mova or another app. The reminder is posted the
+moment the phone receives the request, before SmartPlus answers, and it stays
+even if the unlock fails. It alerts right away on the phone and the watch, so it
+can be cleared with **Done** immediately. Otherwise it alerts again every 10
+minutes until you tap **Done** (or snooze it for 5 or 30 minutes). By default it
+is titled "Bring scooter in". Unlocking with the pin again restarts the reminder
+instead of adding a second one, and active reminders survive swipes and phone
+reboots.
 
 Every entry point offers three choices:
 
@@ -145,10 +148,10 @@ Wear button, tile, or complication tap
     -> encrypted Wear Data Layer message
     -> injected service in the cloned SmartPlus phone process
        (phone launcher shortcuts start here, through an injected activity)
+    -> if the pin choice or the phone's default says so, SmartPlus Wear posts a
+       local reminder notification and schedules its escalation alarm
     -> first compatible favorite, or the sole available relay
     -> SmartPlus's existing authenticated open-door request
-    -> if the pin choice or the phone's default says so, SmartPlus Wear pins a
-       local ongoing reminder notification and schedules its escalation alarm
     -> result returned to the watch
 ```
 
