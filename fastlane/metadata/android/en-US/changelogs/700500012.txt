@@ -1,0 +1,5 @@
+The unlock reminder now shows up immediately and reaches the watch.
+
+- The reminder is posted as soon as the phone receives the unlock request, before SmartPlus answers, and stays even if the unlock fails.
+- Its first post pops up and vibrates instead of arriving silently, so it can be cleared with Done right away; repeat reminders still follow every N minutes.
+- The notification is no longer "ongoing", so Wear OS bridges it to the watch with its Done and snooze actions. Swipes still restore it.

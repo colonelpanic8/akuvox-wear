@@ -17,7 +17,7 @@ import android.util.Log;
 import java.util.Date;
 
 /**
- * Self-contained ongoing reminder notification and escalation alarm owned directly by
+ * Self-contained persistent reminder notification and escalation alarm owned directly by
  * SmartPlus Wear, avoiding cross-app IPC and background process cold-starts.
  */
 final class ReminderPinManager {
@@ -98,13 +98,10 @@ final class ReminderPinManager {
             return new ArmResult(false, REASON_NOTIFICATIONS_DISABLED);
         }
         long now = System.currentTimeMillis();
-        ReminderState existing = loadState(appContext);
-        if (existing != null) {
-            cancelAlarm(appContext);
-        }
+        cancelAlarm(appContext);
         ReminderState state = createArmedState(settings.pinTitle(), settings.pinIntervalMinutes(), now);
         saveState(appContext, state);
-        postNotification(appContext, state, /* fresh= */ existing != null, /* silent= */ false);
+        postNotification(appContext, state, /* alert= */ true);
         scheduleAlarm(appContext, state.escalateAt());
         Log.i(TAG, "Reminder armed: " + state.title() + " (alerts every " + state.nagMinutes() + "m)");
         return new ArmResult(true, null);
@@ -132,8 +129,7 @@ final class ReminderPinManager {
         saveState(appContext, updated);
         cancelAlarm(appContext);
         scheduleAlarm(appContext, updated.escalateAt());
-        // Always re-post fresh so a snoozed alert moves back from the high-priority channel to calm.
-        postNotification(appContext, updated, /* fresh= */ true, /* silent= */ false);
+        postNotification(appContext, updated, /* alert= */ false);
         Log.i(TAG, "Reminder snoozed for " + effectiveMinutes + "m");
     }
 
@@ -149,8 +145,7 @@ final class ReminderPinManager {
         }
         ReminderState updated = escalateState(current, System.currentTimeMillis());
         saveState(appContext, updated);
-        // Re-post fresh so the notification switches to the alert channel and buzzes again.
-        postNotification(appContext, updated, /* fresh= */ true, /* silent= */ false);
+        postNotification(appContext, updated, /* alert= */ true);
         scheduleAlarm(appContext, updated.escalateAt());
         Log.i(TAG, "Reminder escalated: " + updated.title());
     }
@@ -161,7 +156,7 @@ final class ReminderPinManager {
         if (current == null || !canPostNotifications(appContext)) {
             return;
         }
-        postNotification(appContext, current, /* fresh= */ false, /* silent= */ true);
+        postNotification(appContext, current, /* alert= */ false);
     }
 
     static synchronized void restoreAfterBoot(Context context) {
@@ -175,7 +170,7 @@ final class ReminderPinManager {
             escalate(appContext);
             return;
         }
-        postNotification(appContext, current, /* fresh= */ false, /* silent= */ true);
+        postNotification(appContext, current, /* alert= */ false);
         if (current.escalateAt() > 0) {
             scheduleAlarm(appContext, current.escalateAt());
         }
@@ -221,30 +216,33 @@ final class ReminderPinManager {
         );
     }
 
-    private static void postNotification(Context context, ReminderState state, boolean fresh, boolean silent) {
+    /**
+     * Posts the reminder; {@code alert} makes it heads-up and buzz now, otherwise it is re-posted quietly.
+     * The notification is deliberately not ongoing: Wear OS never bridges ongoing notifications, and the
+     * reminder must reach the watch so it can be cleared there. Swipes are restored via the delete intent.
+     */
+    private static void postNotification(Context context, ReminderState state, boolean alert) {
         NotificationManager manager = notificationManager(context);
         if (manager == null) {
             return;
         }
         ensureChannels(manager);
-        if (fresh) {
-            manager.cancel(NOTIFICATION_ID);
-        }
+        // Re-post from scratch so channel changes take effect and an alert is never swallowed as an update.
+        manager.cancel(NOTIFICATION_ID);
 
         java.text.DateFormat timeFormat = DateFormat.getTimeFormat(context);
         String pinnedAt = timeFormat.format(new Date(state.createdAt()));
         String contentText = state.escalated()
                 ? "Pinned at " + pinnedAt + " · Tap Done when finished"
-                : "Pinned at " + pinnedAt + " · Alerts at " + timeFormat.format(new Date(state.escalateAt()));
+                : "Pinned at " + pinnedAt + " · Reminds again at " + timeFormat.format(new Date(state.escalateAt()));
 
-        String channelId = state.escalated() ? CHANNEL_ALERTS : CHANNEL_ONGOING;
+        String channelId = alert || state.escalated() ? CHANNEL_ALERTS : CHANNEL_ONGOING;
         Notification.Builder builder = new Notification.Builder(context, channelId)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(state.escalated() ? "Reminder: " + state.title() : state.title())
                 .setContentText(contentText)
-                .setOngoing(true)
                 .setAutoCancel(false)
-                .setOnlyAlertOnce(!state.escalated() || silent)
+                .setOnlyAlertOnce(!alert)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(settingsIntent(context))
                 .setDeleteIntent(actionIntent(context, ACTION_RESTORE, REQUEST_CODE_RESTORE, 0))
@@ -264,10 +262,8 @@ final class ReminderPinManager {
                         actionIntent(context, ACTION_SNOOZE, REQUEST_CODE_SNOOZE_LONG, SNOOZE_LONG_MINUTES)
                 ).build());
 
-        if (state.escalated()) {
-            builder.setCategory(Notification.CATEGORY_ALARM);
-        }
-        if (silent) {
+        builder.setCategory(state.escalated() ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER);
+        if (!alert) {
             builder.setGroup(SILENT_GROUP)
                     .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
         }

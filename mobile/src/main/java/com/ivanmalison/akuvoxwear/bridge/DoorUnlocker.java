@@ -54,79 +54,62 @@ final class DoorUnlocker {
         UnlockSettings settings = UnlockSettings.load(context);
         boolean armPin = settings.armPin(pinChoice);
         Log.i(TAG, "Unlocking, pin choice " + pinChoice + (armPin ? ", will pin" : ", no pin"));
-        AtomicBoolean completed = new AtomicBoolean(false);
-        AtomicBoolean unlockDone = new AtomicBoolean(false);
-        Object timeoutLock = new Object();
-        Runnable[] activeTimeout = new Runnable[1];
-        PowerManager.WakeLock wakeLock = acquireWakeLock(MAX_OPERATION_MS);
+        // Pin before contacting SmartPlus so the reminder shows up immediately, whatever the door does.
+        ReminderPinManager.ArmResult pin = armPin ? armReminder(settings) : null;
+        String pinOutcome = pin == null ? PIN_NOT_REQUESTED : pin.armed() ? PIN_ARMED : PIN_FAILED;
 
-        Callback once = (success, pin, message) -> {
+        AtomicBoolean completed = new AtomicBoolean(false);
+        PowerManager.WakeLock wakeLock = acquireWakeLock(MAX_OPERATION_MS);
+        Runnable[] timeout = new Runnable[1];
+
+        UnlockCallback once = (success, message) -> {
             if (!completed.compareAndSet(false, true)) {
                 return;
             }
-            synchronized (timeoutLock) {
-                if (activeTimeout[0] != null) {
-                    mainHandler.removeCallbacks(activeTimeout[0]);
-                    activeTimeout[0] = null;
-                }
-            }
-            Log.i(TAG, "Unlock finished: " + (success ? "success" : "failure") + ", pin " + pin);
+            mainHandler.removeCallbacks(timeout[0]);
+            Log.i(TAG, "Unlock finished: " + (success ? "success" : "failure") + ", pin " + pinOutcome);
             try {
-                callback.onResult(success, pin, message);
+                callback.onResult(success, pinOutcome, resultMessage(success, message, pin));
             } finally {
                 releaseWakeLock(wakeLock);
             }
         };
 
-        Runnable unlockTimeout = () -> once.onResult(false, PIN_NOT_REQUESTED, "SmartPlus timed out");
-        synchronized (timeoutLock) {
-            activeTimeout[0] = unlockTimeout;
-            mainHandler.postDelayed(unlockTimeout, UNLOCK_TIMEOUT_MS);
-        }
+        timeout[0] = () -> once.complete(false, "SmartPlus timed out");
+        mainHandler.postDelayed(timeout[0], UNLOCK_TIMEOUT_MS);
 
         mainHandler.post(() -> {
             try {
-                requestFavoriteDoorUnlock((success, message) -> {
-                    if (!unlockDone.compareAndSet(false, true)) {
-                        return;
-                    }
-                    if (!success || !armPin) {
-                        once.onResult(success, PIN_NOT_REQUESTED, message);
-                        return;
-                    }
-                    // Door opened; cancel the unlock timeout before arming the local reminder.
-                    synchronized (timeoutLock) {
-                        if (completed.get()) {
-                            return;
-                        }
-                        if (activeTimeout[0] != null) {
-                            mainHandler.removeCallbacks(activeTimeout[0]);
-                            activeTimeout[0] = null;
-                        }
-                    }
-                    try {
-                        ReminderPinManager.ArmResult pin = ReminderPinManager.arm(context, settings);
-                        once.onResult(true, pin.armed() ? PIN_ARMED : PIN_FAILED, pinMessage(pin));
-                    } catch (RuntimeException exception) {
-                        Log.e(TAG, "Unable to arm local reminder pin", exception);
-                        once.onResult(true, PIN_FAILED, "Door opened, reminder not set");
-                    }
-                });
+                requestFavoriteDoorUnlock(once);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
                 Log.e(TAG, "Unable to request SmartPlus unlock", exception);
-                once.onResult(false, PIN_NOT_REQUESTED, "SmartPlus bridge failed");
+                once.complete(false, "SmartPlus bridge failed");
             }
         });
     }
 
-    static String pinMessage(ReminderPinManager.ArmResult pin) {
+    private ReminderPinManager.ArmResult armReminder(UnlockSettings settings) {
+        try {
+            return ReminderPinManager.arm(context, settings);
+        } catch (RuntimeException exception) {
+            Log.e(TAG, "Unable to arm local reminder pin", exception);
+            return new ReminderPinManager.ArmResult(false, null);
+        }
+    }
+
+    /** @param pin null when no reminder was requested. */
+    static String resultMessage(boolean opened, String unlockMessage, ReminderPinManager.ArmResult pin) {
+        if (pin == null) {
+            return unlockMessage;
+        }
+        String prefix = opened ? "Door opened" : unlockMessage;
         if (pin.armed()) {
-            return "Door opened, reminder set";
+            return prefix + (opened ? ", reminder set" : "; reminder set");
         }
         if (ReminderPinManager.REASON_NOTIFICATIONS_DISABLED.equals(pin.reasonCode())) {
-            return "Door opened; turn on SmartPlus Wear notifications";
+            return prefix + "; turn on SmartPlus Wear notifications";
         }
-        return "Door opened, reminder not set";
+        return prefix + (opened ? ", reminder not set" : "; reminder not set");
     }
 
     private PowerManager.WakeLock acquireWakeLock(long timeoutMs) {
